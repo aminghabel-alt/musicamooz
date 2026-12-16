@@ -1,8 +1,54 @@
 <!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ورود Musicamooz</title>
-<body><main><h1>ورود به دفتر Musicamooz</h1><form id="login"><label>ایمیل <input id="email" type="email" autocomplete="username" required></label><label>رمز عبور <input id="password" type="password" autocomplete="current-password" required></label><button>ورود</button></form><p id="message" role="status"></p><button id="logout">خروج از حساب</button></main>
+<body><main><h1>ورود به دفتر Musicamooz</h1><form id="login"><label>ایمیل <input id="email" type="email" autocomplete="username" required></label><label>رمز عبور <input id="password" type="password" autocomplete="current-password" required></label><button>ورود</button></form><form id="recovery" hidden>
+<h2>تعیین رمز عبور جدید</h2>
+<label>رمز عبور جدید <input id="new-password" type="password" autocomplete="new-password" minlength="8" required></label>
+<label>تکرار رمز عبور جدید <input id="confirm-password" type="password" autocomplete="new-password" minlength="8" required></label>
+<button id="save-password" type="submit">ذخیره رمز جدید</button>
+</form><p id="message" role="status" aria-live="polite"></p><button id="logout">خروج از حساب</button></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8/dist/umd/supabase.js"></script><script src="config.js"></script><script>
+const params=new URLSearchParams(location.hash.slice(1));
+const query=new URLSearchParams(location.search);
+const recoveryHint=params.get('type')==='recovery'||query.get('type')==='recovery';
+const linkError=params.has('error')||query.has('error');
 const cfg=window.MUSICAMOOZ_CONFIG;
 const client=supabase.createClient(cfg.url,cfg.publishableKey);
+const loginForm=document.getElementById('login');
+const recoveryForm=document.getElementById('recovery');
+const logoutButton=document.getElementById('logout');
+const message=document.getElementById('message');
+let recoveryActive=false;
+if(recoveryHint&&!linkError){loginForm.hidden=true;logoutButton.hidden=true;message.textContent='در حال بررسی لینک بازیابی…';}
+if(linkError){message.textContent='لینک بازیابی نامعتبر یا منقضی شده است. یک ایمیل بازیابی جدید درخواست کن.';}
+client.auth.onAuthStateChange((event,session)=>{
+ if(event==='PASSWORD_RECOVERY'&&session){
+  recoveryActive=true;loginForm.hidden=true;logoutButton.hidden=true;recoveryForm.hidden=false;
+  message.textContent='رمز جدید خود را تعیین کن.';
+ }
+});
+client.auth.getSession().then(({data,error})=>{
+ if(recoveryHint&&!recoveryActive){
+  if(error||!data?.session){loginForm.hidden=false;logoutButton.hidden=false;message.textContent='لینک بازیابی معتبر نیست. یک ایمیل بازیابی جدید درخواست کن.';}
+  else{loginForm.hidden=false;logoutButton.hidden=false;message.textContent='بازیابی تأیید نشد. یک ایمیل بازیابی جدید درخواست کن.';}
+ }
+}).catch(()=>{if(recoveryHint&&!recoveryActive){loginForm.hidden=false;logoutButton.hidden=false;message.textContent='بررسی لینک بازیابی انجام نشد. دوباره تلاش کن.';}});
+recoveryForm.onsubmit=async event=>{
+ event.preventDefault();
+ if(!recoveryActive)return;
+ const password=document.getElementById('new-password').value;
+ const confirm=document.getElementById('confirm-password').value;
+ if(password.length<8){message.textContent='رمز باید حداقل ۸ کاراکتر باشد.';return;}
+ if(password!==confirm){message.textContent='رمزهای واردشده یکسان نیستند.';return;}
+ const save=document.getElementById('save-password');
+ save.disabled=true;message.textContent='در حال ذخیره رمز جدید…';
+ try{
+  const {error}=await client.auth.updateUser({password});
+  if(error)throw error;
+  recoveryActive=false;recoveryForm.reset();recoveryForm.hidden=true;loginForm.hidden=false;logoutButton.hidden=false;
+  const {error:signOutError}=await client.auth.signOut({scope:'local'}).catch(error=>({error}));
+  message.textContent=signOutError?'رمز تغییر کرد. برای ادامه با رمز جدید وارد شو.':'رمز جدید ذخیره شد. حالا با رمز جدید وارد شو.';
+ }catch(e){message.textContent='تغییر رمز انجام نشد. رمز متفاوتی انتخاب کن یا لینک بازیابی جدید بگیر.';}
+ finally{save.disabled=false;}
+};
 document.getElementById('login').onsubmit=async event=>{
  event.preventDefault();const msg=document.getElementById('message');msg.textContent='در حال ورود…';
  try {
