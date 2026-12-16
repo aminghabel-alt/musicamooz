@@ -52,12 +52,12 @@ recoveryForm.onsubmit=async event=>{
 document.getElementById('login').onsubmit=async event=>{
  event.preventDefault();const msg=document.getElementById('message');msg.textContent='در حال ورود…';
  try {
- const {error}=await client.auth.signInWithPassword({email:document.getElementById('email').value.trim(),password:document.getElementById('password').value});
- if(error)throw error;
- const {data,error:err}=await client.from('music_members').select('user_id').single();
- if(err||!data)throw Error('membership');
+ const {data:authData,error}=await client.auth.signInWithPassword({email:document.getElementById('email').value.trim(),password:document.getElementById('password').value});
+ if(error||!authData?.user){msg.textContent=error?.code==='email_not_confirmed'?'ایمیل حساب هنوز تأیید نشده است.':error?.code==='invalid_credentials'?'ایمیل یا رمز عبور پذیرفته نشد.':'ورود به حساب تأیید نشد. دوباره تلاش کن.';return;}
+ const {data,error:err}=await client.from('music_members').select('user_id').eq('user_id',authData.user.id).single();
+ if(err||!data){msg.textContent='ورود به حساب موفق بود، اما عضویت استاد در دفتر تأیید نشد. مدیر باید عضویت را بررسی کند.';return;}
  location.replace(new URL('index.html',location.href));
- }catch(e){msg.textContent='ورود انجام نشد؛ اطلاعات ورود یا عضویت تأییدشده را بررسی کن.';}
+ }catch(e){msg.textContent='ارتباط با سرویس ورود یا عضویت برقرار نشد. دوباره تلاش کن.';}
 };
 document.getElementById('logout').onclick=async()=>{localStorage.removeItem('placement-draft');await client.auth.signOut();document.getElementById('message').textContent='از حساب خارج شدی.';};
 </script></body></html>
